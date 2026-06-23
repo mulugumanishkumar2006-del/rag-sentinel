@@ -7,7 +7,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Load configuration from env
-BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 API_KEY = os.getenv("API_KEY", "sentinel-secure-secret-key-12345")
 COMMIT_SHA = os.getenv("GITHUB_SHA", "local-dev-commit")
 BRANCH_NAME = os.getenv("GITHUB_REF_NAME", "local-dev-branch")
