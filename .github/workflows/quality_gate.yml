@@ -1,0 +1,84 @@
+name: RAG Sentinel Quality Gate CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  quality-gate-checks:
+    runs-on: ubuntu-latest
+    
+    steps:
+    # 1. Checkout codebase
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    # 2. Set up Python environment
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: 'pip'
+
+    # 3. Install packages
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    # 4. Boot PostgreSQL, Redis, and ChromaDB via Docker Compose
+    - name: Start Services (Docker Compose)
+      run: |
+        docker compose -f infra/docker-compose.yml up -d db redis chromadb
+      env:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: postgres
+        POSTGRES_DB: rag_sentinel
+
+    # 5. Wait for databases to pass healthchecks
+    - name: Wait for services to be ready
+      run: |
+        echo "Waiting for PostgreSQL, Redis, and ChromaDB to verify health..."
+        sleep 10
+        docker ps
+
+    # 6. Start backend FastAPI service in background
+    - name: Launch Backend Server
+      run: |
+        python backend/app/main.py &
+        sleep 5
+      env:
+        APP_ENV: development
+        API_KEY: sentinel-secure-secret-key-12345
+        POSTGRES_HOST: localhost
+        POSTGRES_PORT: 5432
+        REDIS_HOST: localhost
+        REDIS_PORT: 6379
+        CHROMADB_HOST: localhost
+        CHROMADB_PORT: 8000
+        OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} # Inject OpenAI secret if configured in repo settings
+
+    # 7. Seed the database with the 100 benchmark cases
+    - name: Seed Benchmark Dataset
+      run: |
+        python backend/app/database/seed_benchmark_data.py
+      env:
+        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rag_sentinel
+
+    # 8. Run Regression Tests and Validate CI/CD Gates
+    - name: Execute Regression Suite & Quality Gates
+      run: |
+        python backend/tests/run_regression_tests.py
+      env:
+        BACKEND_URL: http://localhost:8000
+        API_KEY: sentinel-secure-secret-key-12345
+        GITHUB_SHA: ${{ github.sha }}
+        GITHUB_REF_NAME: ${{ github.ref_name }}
+
+    # 9. Clean up containers
+    - name: Stop Services
+      if: always()
+      run: |
+        docker compose -f infra/docker-compose.yml down -v
