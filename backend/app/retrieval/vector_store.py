@@ -103,12 +103,25 @@ class VectorStoreManager:
             fallback_embeddings = LocalSentenceTransformerEmbeddings()
             embeddings = fallback_embeddings.embed_documents(texts)
             
-        self.collection.add(
-            embeddings=embeddings,
-            documents=texts,
-            metadatas=metadatas,
-            ids=ids
-        )
+        try:
+            self.collection.add(
+                embeddings=embeddings,
+                documents=texts,
+                metadatas=metadatas,
+                ids=ids
+            )
+        except Exception as e:
+            if "does not exist" in str(e):
+                logger.warning(f"Chroma collection may have been recreated: {e}. Retrying with fresh collection reference.")
+                self._get_or_create_collection()
+                self.collection.add(
+                    embeddings=embeddings,
+                    documents=texts,
+                    metadatas=metadatas,
+                    ids=ids
+                )
+            else:
+                raise e
 
     def query(self, query_text: str, top_k: int = 5) -> List[Dict[str, Any]]:
         """
@@ -121,10 +134,21 @@ class VectorStoreManager:
             fallback_embeddings = LocalSentenceTransformerEmbeddings()
             query_embedding = fallback_embeddings.embed_query(query_text)
             
-        results = self.collection.query(
-            query_embeddings=[query_embedding],
-            n_results=top_k
-        )
+        try:
+            results = self.collection.query(
+                query_embeddings=[query_embedding],
+                n_results=top_k
+            )
+        except Exception as e:
+            if "does not exist" in str(e):
+                logger.warning(f"Chroma collection may have been recreated: {e}. Retrying with fresh collection reference.")
+                self._get_or_create_collection()
+                results = self.collection.query(
+                    query_embeddings=[query_embedding],
+                    n_results=top_k
+                )
+            else:
+                raise e
 
         formatted_results = []
         if not results or not results['documents'] or len(results['documents'][0]) == 0:

@@ -38,30 +38,23 @@ DEFAULT_SEED_CASES = [
 ]
 
 @router.post("/seed", response_model=Dict[str, Any], dependencies=[Depends(verify_api_key)])
-async def seed_benchmark_cases(db: Session = Depends(get_db)):
+async def seed_benchmark_cases():
     """
-    Seeds initial benchmark cases if the database is empty.
+    Seeds initial benchmark cases and ChromaDB vector store.
     """
     try:
-        count = db.query(BenchmarkTestCase).count()
-        if count > 0:
-            return {"status": "skipped", "message": f"Database already has {count} cases.", "inserted": 0}
-            
-        seeded = 0
-        for item in DEFAULT_SEED_CASES:
-            case = BenchmarkTestCase(
-                question=item["question"],
-                ground_truth=item["ground_truth"],
-                reference_docs=item["reference_docs"]
-            )
-            db.add(case)
-            seeded += 1
-        db.commit()
-        return {"status": "success", "message": f"Successfully seeded {seeded} benchmark test cases.", "inserted": seeded}
+        from app.database.seed_benchmark_data import seed_database
+        seed_database()
+        return {
+            "status": "success",
+            "message": "Successfully seeded exactly 100 benchmark test cases and populated ChromaDB vector store."
+        }
     except Exception as e:
-        db.rollback()
         logger.error(f"Seeding failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Seeding benchmark cases failed: {str(e)}"
+        )
 
 
 @router.get("/cases", response_model=List[BenchmarkTestCaseResponse], dependencies=[Depends(verify_api_key)])
@@ -125,7 +118,7 @@ async def trigger_benchmark_run(
         cases = db.query(BenchmarkTestCase).all()
         if not cases:
             # Try to auto-seed if empty
-            await seed_benchmark_cases(db)
+            await seed_benchmark_cases()
             cases = db.query(BenchmarkTestCase).all()
             if not cases:
                 raise HTTPException(status_code=400, detail="No benchmark cases found in database. Seed cases first.")

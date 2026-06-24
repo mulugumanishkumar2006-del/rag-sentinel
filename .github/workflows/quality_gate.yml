@@ -51,9 +51,9 @@ jobs:
         echo "Waiting for backend server to start..."
         sleep 5
         echo "Seeding benchmark dataset..."
-        python backend/app/database/seed_benchmark_data.py
+        python -m app.database.seed_benchmark_data
         echo "Executing regression suite & quality gates..."
-        python backend/tests/run_regression_tests.py
+        python -m tests.run_regression_tests
       env:
         PYTHONPATH: backend
         APP_ENV: development
