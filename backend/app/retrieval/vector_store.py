@@ -43,6 +43,7 @@ class VectorStoreManager:
 
         if settings.LLM_PROVIDER == "google" or (google_active and not openai_active):
             try:
+                # pyrefly: ignore [missing-import]
                 from langchain_google_genai import GoogleGenerativeAIEmbeddings
                 logger.info("Using Google Gemini Embeddings (text-embedding-004)")
                 self.embeddings = GoogleGenerativeAIEmbeddings(

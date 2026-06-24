@@ -44,36 +44,29 @@ jobs:
         sleep 10
         docker ps
 
-    # 6. Start backend FastAPI service in background
-    - name: Launch Backend Server
+    # 6. Run Quality Gate (Launch server, Seed, and Run Tests)
+    - name: Run Quality Gate Regression Tests
       run: |
-        python backend/app/main.py &
+        python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+        echo "Waiting for backend server to start..."
         sleep 5
+        echo "Seeding benchmark dataset..."
+        python backend/app/database/seed_benchmark_data.py
+        echo "Executing regression suite & quality gates..."
+        python backend/tests/run_regression_tests.py
       env:
+        PYTHONPATH: backend
         APP_ENV: development
         API_KEY: sentinel-secure-secret-key-12345
         POSTGRES_HOST: localhost
         POSTGRES_PORT: 5432
+        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rag_sentinel
         REDIS_HOST: localhost
         REDIS_PORT: 6379
         CHROMADB_HOST: localhost
-        CHROMADB_PORT: 8000
-        OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} # Inject OpenAI secret if configured in repo settings
-
-    # 7. Seed the database with the 100 benchmark cases
-    - name: Seed Benchmark Dataset
-      run: |
-        python backend/app/database/seed_benchmark_data.py
-      env:
-        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rag_sentinel
-
-    # 8. Run Regression Tests and Validate CI/CD Gates
-    - name: Execute Regression Suite & Quality Gates
-      run: |
-        python backend/tests/run_regression_tests.py
-      env:
+        CHROMADB_PORT: 8001
+        OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         BACKEND_URL: http://localhost:8000
-        API_KEY: sentinel-secure-secret-key-12345
         GITHUB_SHA: ${{ github.sha }}
         GITHUB_REF_NAME: ${{ github.ref_name }}
 
